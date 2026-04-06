@@ -1,4 +1,5 @@
 import { BluezAdapter } from "../infrastructure/bluez/BluezAdapter";
+import { CinnamonLogger } from "../infrastructure/logging/CinnamonLogger";
 import { GetPairedDevicesUseCase } from "../application/use-cases/GetPairedDevicesUseCase";
 import { ConnectDeviceUseCase } from "../application/use-cases/ConnectDeviceUseCase";
 import { DisconnectDeviceUseCase } from "../application/use-cases/DisconnectDeviceUseCase";
@@ -12,6 +13,7 @@ import { buildAdapterHeader } from "./AdapterHeader";
 import type { AdapterHeaderHandle } from "./AdapterHeader";
 import type { Device } from "../domain/entities/Device";
 import type { Adapter } from "../domain/entities/Adapter";
+import type { ILogger } from "../infrastructure/logging/ILogger";
 
 const St = imports.gi.St;
 const Desklet = imports.ui.desklet;
@@ -20,18 +22,19 @@ const Desklet = imports.ui.desklet;
 
 class BluetoothDesklet {
   private readonly _desklet: CinnamonDesklet;
+  private readonly _log: ILogger;
 
   // Infrastructure
-  private readonly _bluezAdapter = new BluezAdapter();
+  private readonly _bluezAdapter: BluezAdapter;
 
-  // Use cases
-  private readonly _getDevices = new GetPairedDevicesUseCase(this._bluezAdapter);
-  private readonly _connectDevice = new ConnectDeviceUseCase(this._bluezAdapter);
-  private readonly _disconnectDevice = new DisconnectDeviceUseCase(this._bluezAdapter);
-  private readonly _observeDevices = new ObserveDevicesUseCase(this._bluezAdapter);
-  private readonly _getAdapter = new GetAdapterStateUseCase(this._bluezAdapter);
-  private readonly _observeAdapter = new ObserveAdapterStateUseCase(this._bluezAdapter);
-  private readonly _setAdapterPower = new SetAdapterPowerUseCase(this._bluezAdapter);
+  // Use cases — initialised in constructor after _bluezAdapter is set
+  private readonly _getDevices: GetPairedDevicesUseCase;
+  private readonly _connectDevice: ConnectDeviceUseCase;
+  private readonly _disconnectDevice: DisconnectDeviceUseCase;
+  private readonly _observeDevices: ObserveDevicesUseCase;
+  private readonly _getAdapter: GetAdapterStateUseCase;
+  private readonly _observeAdapter: ObserveAdapterStateUseCase;
+  private readonly _setAdapterPower: SetAdapterPowerUseCase;
 
   // UI root
   private readonly _root: StBoxLayout;
@@ -43,6 +46,20 @@ class BluetoothDesklet {
   private _unsubscribeAdapter: (() => void) | null = null;
 
   constructor(meta: CinnamonDeskletMeta, deskletId: number) {
+    this._log = CinnamonLogger.fromEnv();
+    this._log.info(`init: loading desklet (uuid=${meta.uuid}, id=${deskletId})`);
+
+    this._bluezAdapter = new BluezAdapter(this._log);
+
+    // Wire use cases after adapter is available
+    this._getDevices      = new GetPairedDevicesUseCase(this._bluezAdapter);
+    this._connectDevice   = new ConnectDeviceUseCase(this._bluezAdapter);
+    this._disconnectDevice = new DisconnectDeviceUseCase(this._bluezAdapter);
+    this._observeDevices  = new ObserveDevicesUseCase(this._bluezAdapter);
+    this._getAdapter      = new GetAdapterStateUseCase(this._bluezAdapter);
+    this._observeAdapter  = new ObserveAdapterStateUseCase(this._bluezAdapter);
+    this._setAdapterPower = new SetAdapterPowerUseCase(this._bluezAdapter);
+
     this._desklet = new Desklet.Desklet(meta, deskletId);
     this._desklet.setHeader("Bluetooth");
 
@@ -100,6 +117,7 @@ class BluetoothDesklet {
   }
 
   private _renderAdapter(adapter: Adapter): void {
+    this._log.info(`renderAdapter: powered=${adapter.powered} path="${adapter.path}"`);
     this._adapterHeader.update(adapter);
 
     if (adapter.powered) {
@@ -110,6 +128,7 @@ class BluetoothDesklet {
   }
 
   private _renderDevices(devices: Device[]): void {
+    this._log.info(`renderDevices: rendering ${devices.length} device(s)`);
     this._deviceList.destroy_all_children();
 
     if (devices.length === 0) {
@@ -140,6 +159,7 @@ class BluetoothDesklet {
   }
 
   onRemoved(): void {
+    this._log.info("onRemoved: cleaning up subscriptions");
     this._unsubscribeDevices?.();
     this._unsubscribeAdapter?.();
   }

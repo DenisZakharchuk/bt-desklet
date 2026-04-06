@@ -6,18 +6,19 @@ import type { IBluetoothController } from "../../domain/ports/IBluetoothControll
 import type { IAdapterRepository } from "../../domain/ports/IAdapterRepository";
 import type { IAdapterObserver } from "../../domain/ports/IAdapterObserver";
 import type { IAdapterController } from "../../domain/ports/IAdapterController";
+import type { ILogger } from "../logging/ILogger";
 
 // GJS runtime globals — declared in src/types/cinnamon.d.ts, resolved at runtime.
 const Gio = imports.gi.Gio;
 const GLib = imports.gi.GLib;
 
 const BLUEZ_SERVICE = "org.bluez";
-const DEVICE_IFACE = "org.bluez.Device1";
+const DEVICE_IFACE  = "org.bluez.Device1";
 const ADAPTER_IFACE = "org.bluez.Adapter1";
-const PROP_IFACE = "org.freedesktop.DBus.Properties";
-const OBJMGR_IFACE = "org.freedesktop.DBus.ObjectManager";
+const PROP_IFACE    = "org.freedesktop.DBus.Properties";
+const OBJMGR_IFACE  = "org.freedesktop.DBus.ObjectManager";
 
-type UnpackedProps = Record<string, unknown>;
+type UnpackedProps  = Record<string, unknown>;
 type ManagedObjects = Record<string, Record<string, UnpackedProps>>;
 
 /**
@@ -35,10 +36,7 @@ function unpackProp(val: unknown): unknown {
 function getManagedObjects(): Promise<ManagedObjects> {
   return new Promise((resolve, reject) => {
     Gio.DBus.system.call(
-      BLUEZ_SERVICE,
-      "/",
-      OBJMGR_IFACE,
-      "GetManagedObjects",
+      BLUEZ_SERVICE, "/", OBJMGR_IFACE, "GetManagedObjects",
       null,
       null, // null avoids passing a GLib.VariantType boxed object, which causes
             // "Wrong type GObject_Boxed" errors in GJS 1.72.
@@ -49,8 +47,6 @@ function getManagedObjects(): Promise<ManagedObjects> {
         try {
           const reply = conn.call_finish(result);
           // reply is a tuple (a{oa{sa{sv}}}); extract the first element.
-          // deep_unpack() the outer dict — inner 'v' prop values may still be
-          // GLib.Variant objects and need unpackProp() before use.
           const objects = reply.get_child_value(0).deep_unpack() as ManagedObjects;
           resolve(objects);
         } catch (e) {
@@ -67,9 +63,9 @@ function extractDevice(path: string, props: UnpackedProps): Device | null {
   return {
     path,
     mac,
-    name: String(unpackProp(props["Name"]) ?? (mac || "Unknown")),
+    name:      String(unpackProp(props["Name"]) ?? (mac || "Unknown")),
     connected: Boolean(unpackProp(props["Connected"]) ?? false),
-    paired: true,
+    paired:    true,
   };
 }
 
@@ -94,27 +90,39 @@ export class BluezAdapter
     IAdapterObserver,
     IAdapterController
 {
+  constructor(private readonly _log: ILogger) {}
+
   // ── IDeviceRepository ────────────────────────────────────────────────────
 
   async getDevices(): Promise<Device[]> {
+    this._log.debug("getDevices: calling GetManagedObjects");
     const objects = await getManagedObjects();
     const devices: Device[] = [];
     for (const [path, ifaces] of Object.entries(objects)) {
       if (DEVICE_IFACE in ifaces) {
         const device = extractDevice(path, ifaces[DEVICE_IFACE]);
-        if (device) devices.push(device);
+        if (device) {
+          devices.push(device);
+          this._log.debug(
+            `getDevices: found device "${device.name}" (${device.mac}) connected=${device.connected}`
+          );
+        }
       }
     }
+    this._log.info(`getDevices: ${devices.length} paired device(s)`);
     return devices;
   }
 
   // ── IDeviceObserver ──────────────────────────────────────────────────────
 
   subscribe(onChange: (devices: Device[]) => void): () => void {
+    this._log.debug("subscribe: registering device DBus signals");
+
     const refresh = () => {
+      this._log.debug("subscribe: device signal received, refreshing device list");
       this.getDevices()
         .then(onChange)
-        .catch((e) => global.logError?.(`[bt-desklet] Device refresh error: ${e}`));
+        .catch((e) => this._log.error("subscribe: device refresh failed", e));
     };
 
     // A new device was paired
@@ -135,7 +143,12 @@ export class BluezAdapter
       null, DEVICE_IFACE, Gio.DBusSignalFlags.NONE, () => refresh()
     );
 
+    this._log.info(
+      `subscribe: device signals registered (ids: ${idAdded}, ${idRemoved}, ${idProps})`
+    );
+
     return () => {
+      this._log.debug("subscribe: unsubscribing device signals");
       Gio.DBus.system.signal_unsubscribe(idAdded);
       Gio.DBus.system.signal_unsubscribe(idRemoved);
       Gio.DBus.system.signal_unsubscribe(idProps);
@@ -145,14 +158,17 @@ export class BluezAdapter
   // ── IBluetoothController ─────────────────────────────────────────────────
 
   connect(devicePath: string): Promise<void> {
+    this._log.info(`connect: "${devicePath}"`);
     return this._callDeviceMethod(devicePath, "Connect");
   }
 
   disconnect(devicePath: string): Promise<void> {
+    this._log.info(`disconnect: "${devicePath}"`);
     return this._callDeviceMethod(devicePath, "Disconnect");
   }
 
   private _callDeviceMethod(path: string, method: string): Promise<void> {
+    this._log.debug(`_callDeviceMethod: ${method} → ${path}`);
     return new Promise((resolve, reject) => {
       Gio.DBus.system.call(
         BLUEZ_SERVICE, path, DEVICE_IFACE, method,
@@ -160,8 +176,10 @@ export class BluezAdapter
         (conn, result) => {
           try {
             conn.call_finish(result);
+            this._log.debug(`_callDeviceMethod: ${method} succeeded for ${path}`);
             resolve();
           } catch (e) {
+            this._log.error(`_callDeviceMethod: ${method} failed for ${path}`, e);
             reject(e);
           }
         }
@@ -172,22 +190,29 @@ export class BluezAdapter
   // ── IAdapterRepository ───────────────────────────────────────────────────
 
   async getAdapter(): Promise<Adapter> {
+    this._log.debug("getAdapter: calling GetManagedObjects");
     const objects = await getManagedObjects();
     for (const [path, ifaces] of Object.entries(objects)) {
       if (ADAPTER_IFACE in ifaces) {
-        return extractAdapter(path, ifaces[ADAPTER_IFACE]);
+        const adapter = extractAdapter(path, ifaces[ADAPTER_IFACE]);
+        this._log.info(`getAdapter: found adapter at "${path}" powered=${adapter.powered}`);
+        return adapter;
       }
     }
+    this._log.warn("getAdapter: no Bluetooth adapter found — returning default (off)");
     return { path: "", powered: false };
   }
 
   // ── IAdapterObserver ─────────────────────────────────────────────────────
 
   subscribeAdapter(onChange: (adapter: Adapter) => void): () => void {
+    this._log.debug("subscribeAdapter: registering adapter PropertiesChanged signal");
+
     const refresh = () => {
+      this._log.debug("subscribeAdapter: adapter signal received, refreshing state");
       this.getAdapter()
         .then(onChange)
-        .catch((e) => global.logError?.(`[bt-desklet] Adapter refresh error: ${e}`));
+        .catch((e) => this._log.error("subscribeAdapter: adapter refresh failed", e));
     };
 
     const id = Gio.DBus.system.signal_subscribe(
@@ -195,7 +220,10 @@ export class BluezAdapter
       null, ADAPTER_IFACE, Gio.DBusSignalFlags.NONE, () => refresh()
     );
 
+    this._log.info(`subscribeAdapter: adapter signal registered (id: ${id})`);
+
     return () => {
+      this._log.debug(`subscribeAdapter: unsubscribing adapter signal (id: ${id})`);
       Gio.DBus.system.signal_unsubscribe(id);
     };
   }
@@ -203,8 +231,11 @@ export class BluezAdapter
   // ── IAdapterController ───────────────────────────────────────────────────
 
   async setPowered(powered: boolean): Promise<void> {
+    this._log.info(`setPowered: ${powered}`);
     const adapter = await this.getAdapter();
     if (!adapter.path) throw new Error("No Bluetooth adapter found");
+
+    this._log.debug(`setPowered: writing Powered=${powered} to "${adapter.path}"`);
 
     return new Promise((resolve, reject) => {
       Gio.DBus.system.call(
@@ -224,8 +255,10 @@ export class BluezAdapter
         (conn, result) => {
           try {
             conn.call_finish(result);
+            this._log.debug(`setPowered: write succeeded (powered=${powered})`);
             resolve();
           } catch (e) {
+            this._log.error(`setPowered: write failed (powered=${powered})`, e);
             reject(e);
           }
         }

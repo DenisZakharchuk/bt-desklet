@@ -16,6 +16,8 @@ interface GLibModule {
   VariantType: { new (sig: string): GLibVariantType };
   PRIORITY_DEFAULT: number;
   source_remove(id: number): boolean;
+  /** Read an environment variable. Returns null if not set. */
+  getenv(name: string): string | null;
 }
 
 interface GLibVariantType {}
