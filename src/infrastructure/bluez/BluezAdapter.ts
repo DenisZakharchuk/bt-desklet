@@ -20,6 +20,18 @@ const OBJMGR_IFACE = "org.freedesktop.DBus.ObjectManager";
 type UnpackedProps = Record<string, unknown>;
 type ManagedObjects = Record<string, Record<string, UnpackedProps>>;
 
+/**
+ * Safely unpack a single property value that may still be a GLib.Variant
+ * after deep_unpack() — GJS 1.72 does not always recursively unpack 'v' types
+ * within nested dicts. Calling .unpack() extracts the underlying JS value.
+ */
+function unpackProp(val: unknown): unknown {
+  if (val != null && typeof val === "object" && "unpack" in (val as object)) {
+    return (val as GLibVariant).unpack();
+  }
+  return val;
+}
+
 function getManagedObjects(): Promise<ManagedObjects> {
   return new Promise((resolve, reject) => {
     Gio.DBus.system.call(
@@ -28,14 +40,18 @@ function getManagedObjects(): Promise<ManagedObjects> {
       OBJMGR_IFACE,
       "GetManagedObjects",
       null,
-      new GLib.VariantType("(a{oa{sa{sv}}})"),
+      null, // null avoids passing a GLib.VariantType boxed object, which causes
+            // "Wrong type GObject_Boxed" errors in GJS 1.72.
       Gio.DBusCallFlags.NONE,
       5000,
       null,
       (conn, result) => {
         try {
           const reply = conn.call_finish(result);
-          const objects = (reply.deep_unpack() as [ManagedObjects])[0];
+          // reply is a tuple (a{oa{sa{sv}}}); extract the first element.
+          // deep_unpack() the outer dict — inner 'v' prop values may still be
+          // GLib.Variant objects and need unpackProp() before use.
+          const objects = reply.get_child_value(0).deep_unpack() as ManagedObjects;
           resolve(objects);
         } catch (e) {
           reject(e);
@@ -46,15 +62,13 @@ function getManagedObjects(): Promise<ManagedObjects> {
 }
 
 function extractDevice(path: string, props: UnpackedProps): Device | null {
-  if (!props["Paired"]) return null;
+  if (!unpackProp(props["Paired"])) return null;
+  const mac = String(unpackProp(props["Address"]) ?? "");
   return {
     path,
-    mac: (props["Address"] as string | undefined) ?? "",
-    name:
-      (props["Name"] as string | undefined) ??
-      (props["Address"] as string | undefined) ??
-      "Unknown",
-    connected: (props["Connected"] as boolean | undefined) ?? false,
+    mac,
+    name: String(unpackProp(props["Name"]) ?? (mac || "Unknown")),
+    connected: Boolean(unpackProp(props["Connected"]) ?? false),
     paired: true,
   };
 }
@@ -62,7 +76,7 @@ function extractDevice(path: string, props: UnpackedProps): Device | null {
 function extractAdapter(path: string, props: UnpackedProps): Adapter {
   return {
     path,
-    powered: (props["Powered"] as boolean | undefined) ?? false,
+    powered: Boolean(unpackProp(props["Powered"]) ?? false),
   };
 }
 

@@ -8,6 +8,7 @@
 interface GLibVariant {
   unpack(): unknown;
   deep_unpack(): unknown;
+  get_child_value(index: number): GLibVariant;
 }
 
 interface GLibModule {
