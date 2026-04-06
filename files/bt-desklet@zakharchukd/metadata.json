@@ -1,0 +1,7 @@
+{
+  "uuid": "bt-desklet@zakharchukd",
+  "name": "Bluetooth Manager",
+  "description": "List and manage paired Bluetooth devices directly from the desktop. Supports connect/disconnect and adapter power toggle.",
+  "prevent-decorations": false,
+  "multiversion": false
+}

@@ -1,0 +1,117 @@
+/* ── Desklet root container ──────────────────────────────────────────────── */
+.bt-desklet {
+    min-width: 260px;
+    padding: 8px;
+    background-color: rgba(0, 0, 0, 0.55);
+    border-radius: 8px;
+}
+
+/* ── Adapter header row ──────────────────────────────────────────────────── */
+.bt-adapter-header {
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+    margin-bottom: 6px;
+}
+
+.bt-adapter-label {
+    font-size: 13px;
+    font-weight: bold;
+    color: #ffffff;
+}
+
+.bt-adapter-status {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.6);
+    margin-left: 6px;
+}
+
+.bt-adapter-status-on {
+    color: #57e389;
+}
+
+.bt-adapter-status-off {
+    color: rgba(255, 255, 255, 0.4);
+}
+
+/* ── Power toggle button ─────────────────────────────────────────────────── */
+.bt-power-btn {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.bt-power-btn:hover {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+/* ── Device row ──────────────────────────────────────────────────────────── */
+.bt-device-row {
+    padding: 4px 0;
+}
+
+.bt-device-name {
+    font-size: 12px;
+    color: #ffffff;
+}
+
+.bt-device-name-disconnected {
+    color: rgba(255, 255, 255, 0.55);
+}
+
+/* ── Status dot ──────────────────────────────────────────────────────────── */
+.bt-status-dot {
+    font-size: 14px;
+    margin: 0 6px;
+}
+
+.bt-status-connected {
+    color: #57e389;
+}
+
+.bt-status-disconnected {
+    color: rgba(255, 255, 255, 0.3);
+}
+
+/* ── Connect / Disconnect action buttons ─────────────────────────────────── */
+.bt-btn-connect {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    border: 1px solid rgba(87, 227, 137, 0.5);
+    color: #57e389;
+    background-color: rgba(87, 227, 137, 0.08);
+}
+
+.bt-btn-connect:hover {
+    background-color: rgba(87, 227, 137, 0.2);
+}
+
+.bt-btn-disconnect {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: rgba(255, 255, 255, 0.8);
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.bt-btn-disconnect:hover {
+    background-color: rgba(255, 255, 255, 0.15);
+}
+
+/* ── Inline error label ──────────────────────────────────────────────────── */
+.bt-error-label {
+    font-size: 10px;
+    color: #ff7b6b;
+    padding: 1px 4px;
+}
+
+/* ── Empty state label ───────────────────────────────────────────────────── */
+.bt-empty-label {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.4);
+    padding: 4px 0;
+}

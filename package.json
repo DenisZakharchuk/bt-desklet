@@ -1,0 +1,14 @@
+{
+  "name": "bt-desklet",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/presentation/desklet.ts --bundle --format=iife --global-name=__BtDesklet --footer:js=\"var main = __BtDesklet.main;\" --outfile=files/bt-desklet@zakharchukd/desklet.js",
+    "watch": "esbuild src/presentation/desklet.ts --bundle --format=iife --global-name=__BtDesklet --footer:js=\"var main = __BtDesklet.main;\" --outfile=files/bt-desklet@zakharchukd/desklet.js --watch",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
+  }
+}
