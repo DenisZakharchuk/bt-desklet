@@ -1,171 +1,174 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Ambient type declarations for GJS / Cinnamon runtime globals.
-// These are resolved at runtime by the GJS engine; esbuild leaves them as-is.
+// All values are resolved by the GJS engine at runtime; esbuild leaves them as-is.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// GLib – variant types, timeout scheduling
-declare namespace imports.gi.GLib {
-  class Variant {
-    constructor(sig: string, value: unknown);
-    unpack(): unknown;
-    deep_unpack(): unknown;
-  }
-  class VariantType {
-    constructor(sig: string);
-  }
-  function timeout_add(priority: number, interval: number, fn: () => boolean): number;
-  function source_remove(id: number): boolean;
-  const PRIORITY_DEFAULT: number;
+// ── GLib ─────────────────────────────────────────────────────────────────────
+
+interface GLibVariant {
+  unpack(): unknown;
+  deep_unpack(): unknown;
 }
 
-// GObject – base class, signal connections
-declare namespace imports.gi.GObject {
-  class Object {
-    connect(signal: string, handler: (...args: unknown[]) => unknown): number;
-    disconnect(id: number): void;
-  }
+interface GLibModule {
+  Variant: { new (sig: string, value: unknown): GLibVariant };
+  VariantType: { new (sig: string): GLibVariantType };
+  PRIORITY_DEFAULT: number;
+  source_remove(id: number): boolean;
 }
 
-// Gio – DBus, subprocess
-declare namespace imports.gi.Gio {
-  const DBus: {
-    system: DBusConnection;
-  };
+interface GLibVariantType {}
 
-  interface DBusConnection {
-    call(
-      busName: string,
+// ── Gio ──────────────────────────────────────────────────────────────────────
+
+interface GioAsyncResult {}
+
+interface GioDBusConnection {
+  call(
+    busName: string,
+    objectPath: string,
+    interfaceName: string,
+    methodName: string,
+    parameters: GLibVariant | null,
+    replyType: GLibVariantType | null,
+    flags: number,
+    timeoutMsec: number,
+    cancellable: null,
+    callback: (conn: GioDBusConnection, result: GioAsyncResult) => void
+  ): void;
+  call_finish(result: GioAsyncResult): GLibVariant;
+  signal_subscribe(
+    sender: string | null,
+    interfaceName: string | null,
+    member: string | null,
+    objectPath: string | null,
+    arg0: string | null,
+    flags: number,
+    callback: (
+      conn: GioDBusConnection,
+      senderName: string,
       objectPath: string,
       interfaceName: string,
-      methodName: string,
-      parameters: imports.gi.GLib.Variant | null,
-      replyType: imports.gi.GLib.VariantType | null,
-      flags: number,
-      timeoutMsec: number,
-      cancellable: null,
-      callback: (conn: DBusConnection, result: AsyncResult) => void
-    ): void;
-    call_finish(result: AsyncResult): imports.gi.GLib.Variant;
-    signal_subscribe(
-      sender: string | null,
-      interfaceName: string | null,
-      member: string | null,
-      objectPath: string | null,
-      arg0: string | null,
-      flags: number,
-      callback: (
-        conn: DBusConnection,
-        senderName: string,
-        objectPath: string,
-        interfaceName: string,
-        signalName: string,
-        parameters: imports.gi.GLib.Variant
-      ) => void
-    ): number;
-    signal_unsubscribe(subscriptionId: number): void;
-  }
-
-  interface AsyncResult {}
-
-  const DBusCallFlags: { NONE: number };
-  const DBusSignalFlags: { NONE: number };
+      signalName: string,
+      parameters: GLibVariant
+    ) => void
+  ): number;
+  signal_unsubscribe(subscriptionId: number): void;
 }
 
-// Clutter – actor base, layout
-declare namespace imports.gi.Clutter {
-  class Actor {
-    show(): void;
-    hide(): void;
-    destroy(): void;
-  }
-  const ActorAlign: {
-    START: number;
-    CENTER: number;
-    END: number;
-    FILL: number;
+interface GioModule {
+  DBus: { system: GioDBusConnection };
+  DBusCallFlags: { NONE: number };
+  DBusSignalFlags: { NONE: number };
+}
+
+// ── St (Shell Toolkit) ────────────────────────────────────────────────────────
+
+interface StWidget {
+  show(): void;
+  hide(): void;
+  destroy(): void;
+  add_child(child: StWidget): void;
+  remove_child(child: StWidget): void;
+  destroy_all_children(): void;
+  set_style(style: string): void;
+  get_children(): StWidget[];
+}
+
+interface StBoxLayoutParams {
+  vertical?: boolean;
+  style_class?: string;
+  style?: string;
+  x_expand?: boolean;
+  y_expand?: boolean;
+}
+
+interface StLabelParams {
+  text?: string;
+  style_class?: string;
+  style?: string;
+  x_expand?: boolean;
+  y_expand?: boolean;
+}
+
+interface StButtonParams {
+  label?: string;
+  style_class?: string;
+  style?: string;
+  reactive?: boolean;
+  can_focus?: boolean;
+  track_hover?: boolean;
+  x_expand?: boolean;
+}
+
+interface StBoxLayout extends StWidget {}
+interface StLabel extends StWidget {
+  set_text(text: string): void;
+  clutter_text: { set_markup(markup: string): void };
+}
+interface StButton extends StWidget {
+  set_label(text: string): void;
+  connect(signal: "clicked", handler: (btn: StButton) => void): number;
+}
+
+interface StModule {
+  BoxLayout: { new (params?: StBoxLayoutParams): StBoxLayout };
+  Label: { new (params?: StLabelParams): StLabel };
+  Button: { new (params?: StButtonParams): StButton };
+}
+
+// ── Clutter ───────────────────────────────────────────────────────────────────
+
+interface ClutterModule {
+  ActorAlign: { START: number; CENTER: number; END: number; FILL: number };
+}
+
+// ── Mainloop ──────────────────────────────────────────────────────────────────
+
+interface MainloopModule {
+  timeout_add(ms: number, fn: () => boolean): number;
+  source_remove(id: number): boolean;
+}
+
+// ── Cinnamon Desklet ──────────────────────────────────────────────────────────
+
+interface CinnamonDeskletMeta {
+  uuid: string;
+  path: string;
+  name: string;
+}
+
+interface CinnamonDesklet {
+  setHeader(text: string): void;
+  setContent(actor: StWidget): void;
+  on_desklet_removed(): void;
+}
+
+interface DeskletModule {
+  Desklet: {
+    new (meta: CinnamonDeskletMeta, deskletId: number): CinnamonDesklet;
+    prototype: CinnamonDesklet;
   };
 }
 
-// St – Shell Toolkit widgets
-declare namespace imports.gi.St {
-  interface BoxLayoutParams {
-    vertical?: boolean;
-    style_class?: string;
-    style?: string;
-    x_expand?: boolean;
-    y_expand?: boolean;
-    x_align?: number;
-    y_align?: number;
-  }
-  interface LabelParams {
-    text?: string;
-    style_class?: string;
-    style?: string;
-    x_expand?: boolean;
-    y_expand?: boolean;
-    x_align?: number;
-    y_align?: number;
-  }
-  interface ButtonParams {
-    label?: string;
-    style_class?: string;
-    style?: string;
-    reactive?: boolean;
-    can_focus?: boolean;
-    track_hover?: boolean;
-    x_expand?: boolean;
-  }
-  interface IconParams {
-    icon_name?: string;
-    icon_size?: number;
-    style_class?: string;
-    style?: string;
-  }
+// ── Global `imports` object ───────────────────────────────────────────────────
 
-  class Widget extends imports.gi.Clutter.Actor {
-    add_child(child: Widget): void;
-    remove_child(child: Widget): void;
-    destroy_all_children(): void;
-    set_style(style: string): void;
-    get_children(): Widget[];
-  }
-  class BoxLayout extends Widget {
-    constructor(params?: BoxLayoutParams);
-  }
-  class Label extends Widget {
-    constructor(params?: LabelParams);
-    set_text(text: string): void;
-    readonly clutter_text: { set_markup(markup: string): void };
-  }
-  class Button extends Widget {
-    constructor(params?: ButtonParams);
-    set_label(text: string): void;
-    connect(signal: "clicked", handler: (btn: Button) => void): number;
-  }
-  class Icon extends Widget {
-    constructor(params?: IconParams);
-  }
-  const IconType: { SYMBOLIC: number; FULLCOLOR: number };
-}
+declare const imports: {
+  gi: {
+    Gio: GioModule;
+    GLib: GLibModule;
+    St: StModule;
+    Clutter: ClutterModule;
+  };
+  ui: {
+    desklet: DeskletModule;
+  };
+  mainloop: MainloopModule;
+};
 
-// Mainloop – timer helpers
-declare namespace imports.mainloop {
-  function timeout_add(ms: number, fn: () => boolean): number;
-  function source_remove(id: number): boolean;
-}
+// ── Global Cinnamon helpers ───────────────────────────────────────────────────
 
-// Cinnamon Desklet base class
-declare namespace imports.ui.desklet {
-  interface DeskletMeta {
-    uuid: string;
-    path: string;
-    name: string;
-  }
-
-  class Desklet {
-    constructor(meta: DeskletMeta, deskletId: number);
-    setHeader(text: string): void;
-    setContent(actor: imports.gi.St.Widget): void;
-    on_desklet_removed(): void;
-  }
-}
+declare const global: {
+  logError?: (msg: string) => void;
+  log?: (msg: string) => void;
+};
