@@ -18,6 +18,11 @@ interface GLibModule {
   source_remove(id: number): boolean;
   /** Read an environment variable. Returns null if not set. */
   getenv(name: string): string | null;
+  /**
+   * Fire-and-forget shell command. Returns true on success.
+   * Uses /bin/sh -c internally. Sufficient for rfkill unblock calls.
+   */
+  spawn_command_line_async(cmdline: string): boolean;
 }
 
 interface GLibVariantType {}

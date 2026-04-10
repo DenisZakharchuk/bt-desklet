@@ -235,6 +235,17 @@ export class BluezAdapter
     const adapter = await this.getAdapter();
     if (!adapter.path) throw new Error("No Bluetooth adapter found");
 
+    // When an external manager (e.g. Mint's Bluetooth applet) turns off the
+    // adapter it also sets an rfkill soft-block. A direct DBus Powered=true
+    // write then fails with "org.bluez.Error.Failed: Failed".
+    // Unblocking via rfkill first clears the soft-block so BlueZ can proceed.
+    if (powered) {
+      this._log.debug("setPowered: rfkill unblock bluetooth (clear any soft-block)");
+      GLib.spawn_command_line_async("rfkill unblock bluetooth");
+      // Give rfkill a moment to propagate before the DBus write.
+      await new Promise<void>((r) => imports.mainloop.timeout_add(300, () => { r(); return false; }));
+    }
+
     this._log.debug(`setPowered: writing Powered=${powered} to "${adapter.path}"`);
 
     return new Promise((resolve, reject) => {
