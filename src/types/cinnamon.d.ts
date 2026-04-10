@@ -18,11 +18,6 @@ interface GLibModule {
   source_remove(id: number): boolean;
   /** Read an environment variable. Returns null if not set. */
   getenv(name: string): string | null;
-  /**
-   * Fire-and-forget shell command. Returns true on success.
-   * Uses /bin/sh -c internally. Sufficient for rfkill unblock calls.
-   */
-  spawn_command_line_async(cmdline: string): boolean;
 }
 
 interface GLibVariantType {}
@@ -64,10 +59,23 @@ interface GioDBusConnection {
   signal_unsubscribe(subscriptionId: number): void;
 }
 
+interface GioSubprocess {
+  wait_async(
+    cancellable: null,
+    callback: (proc: GioSubprocess, result: GioAsyncResult) => void
+  ): void;
+  wait_finish(result: GioAsyncResult): boolean;
+  get_successful(): boolean;
+}
+
 interface GioModule {
   DBus: { system: GioDBusConnection };
   DBusCallFlags: { NONE: number };
   DBusSignalFlags: { NONE: number };
+  Subprocess: {
+    new (argv: string[], flags: number): GioSubprocess;
+  };
+  SubprocessFlags: { NONE: number };
 }
 
 // ── St (Shell Toolkit) ────────────────────────────────────────────────────────

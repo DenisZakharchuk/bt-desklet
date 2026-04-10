@@ -230,6 +230,36 @@ export class BluezAdapter
 
   // ── IAdapterController ───────────────────────────────────────────────────
 
+  /**
+   * Clears any rfkill soft-block on the bluetooth subsystem.
+   * Resolves only after the rfkill process has exited — no arbitrary delays.
+   * Gracefully resolves (does not reject) if rfkill is unavailable so the
+   * DBus Powered write is still attempted.
+   */
+  private _rfkillUnblock(): Promise<void> {
+    this._log.debug("setPowered: running rfkill unblock bluetooth");
+    return new Promise((resolve) => {
+      let proc: GioSubprocess;
+      try {
+        proc = new Gio.Subprocess(["rfkill", "unblock", "bluetooth"], Gio.SubprocessFlags.NONE);
+      } catch (e) {
+        this._log.warn(`setPowered: rfkill unavailable, skipping unblock: ${e}`);
+        resolve();
+        return;
+      }
+      proc.wait_async(null, (p, result) => {
+        try {
+          p.wait_finish(result);
+          this._log.debug("setPowered: rfkill unblock completed");
+        } catch (e) {
+          // Don't reject — let the DBus write attempt proceed regardless
+          this._log.warn(`setPowered: rfkill unblock did not exit cleanly: ${e}`);
+        }
+        resolve();
+      });
+    });
+  }
+
   async setPowered(powered: boolean): Promise<void> {
     this._log.info(`setPowered: ${powered}`);
     const adapter = await this.getAdapter();
@@ -239,11 +269,10 @@ export class BluezAdapter
     // adapter it also sets an rfkill soft-block. A direct DBus Powered=true
     // write then fails with "org.bluez.Error.Failed: Failed".
     // Unblocking via rfkill first clears the soft-block so BlueZ can proceed.
+    // We use Gio.Subprocess + wait_async so we only proceed after rfkill exits —
+    // no arbitrary timeout guesswork.
     if (powered) {
-      this._log.debug("setPowered: rfkill unblock bluetooth (clear any soft-block)");
-      GLib.spawn_command_line_async("rfkill unblock bluetooth");
-      // Give rfkill a moment to propagate before the DBus write.
-      await new Promise<void>((r) => imports.mainloop.timeout_add(300, () => { r(); return false; }));
+      await this._rfkillUnblock();
     }
 
     this._log.debug(`setPowered: writing Powered=${powered} to "${adapter.path}"`);
