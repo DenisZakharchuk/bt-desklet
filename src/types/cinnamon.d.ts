@@ -68,13 +68,16 @@ interface GioSubprocess {
   get_successful(): boolean;
 }
 
+interface GioSubprocessFactory {
+  /** Static factory — the correct GJS 1.72 API. Do NOT use `new Gio.Subprocess()`. */
+  "new"(argv: string[], flags: number): GioSubprocess;
+}
+
 interface GioModule {
   DBus: { system: GioDBusConnection };
   DBusCallFlags: { NONE: number };
   DBusSignalFlags: { NONE: number };
-  Subprocess: {
-    new (argv: string[], flags: number): GioSubprocess;
-  };
+  Subprocess: GioSubprocessFactory;
   SubprocessFlags: { NONE: number };
 }
 
